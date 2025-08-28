@@ -1,0 +1,25 @@
+syntax="proto3";
+package price;
+option go_package = "github.com/qasimhafeez/crypto_price_service/internal/proto;proto";
+
+// Single request for getting price of symbol
+message PriceRequest {
+    string symbol = 1;
+}
+
+// Latest Price snapshot
+message PriceResponse {
+    string symbol = 1;
+    double price = 2;
+    int64 timestamp = 3;
+    string source = 4;
+}
+
+service PriceService {
+    // get latest price of the symbol
+    rpc GetPrice (PriceRequest) returns (PriceResponse) {}
+
+    // subscribe the price updates
+    rpc SubscribePrices (PriceRequest) returns (stream PriceResponse) {}
+}
+
