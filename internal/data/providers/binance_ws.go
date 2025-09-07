@@ -2,6 +2,7 @@ package providers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -31,7 +32,7 @@ func (b *BinanceWS) Run(ctx context.Context) (<-chan Update, error) {
 		HandshakeTimeout: 8*time.Second,
 	}
 
-	conn, _, err := dialer.Dial(ctx, url, nil)
+	conn, _, err := dialer.DialContext(ctx, url, nil)
 	if err != nil {
 		close(out)
 		return out, fmt.Errorf("binance-ws error: %w", err)
@@ -42,6 +43,65 @@ func (b *BinanceWS) Run(ctx context.Context) (<-chan Update, error) {
 		defer conn.Close()
 
 		conn.SetReadLimit(1 << 20)
-		
+		_ = conn.SetReadDeadline(time.Now().Add(60*time.Second))
+		conn.SetPongHandler(func(string) error {
+			_ = conn.SetReadDeadline(time.Now().Add(60*time.Second))
+			return nil
+		})
+
+		// hearbeat
+		go func(){
+			t := time.NewTicker(20*time.Second)
+			defer t.Stop()
+
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					_ = conn.WriteControl(websocket.PingMessage, []byte("ping"), time.Now().Add(5*time.Second))
+				}
+			}
+		}()
+
+		type tradePayload struct {
+			Data struct{
+				S string `json:"s"`
+				P string `json:"p"`
+			} `json:"data"`
+		}
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+				_, msg, err := conn.ReadMessage()
+				if err != nil {
+					return
+				}
+
+				var tp tradePayload
+				if err := json.Unmarshal(msg, &tp); err != nil {
+					continue
+				}
+
+				var price float64
+				fmt.Sscanf(tp.Data.P, "%f", &price)
+				if price == 0 {
+					continue
+				}
+
+				canon := tp.Data.S
+				if strings.HasSuffix(canon, "USDT"){
+					canon = strings.TrimSuffix(canon, "USDT") + "-USD"
+				}
+				select {
+				case out <- Update{Symbol: canon, Price: price, Source: "binance-ws"}:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
 	}()
+	return out, nil
 }
