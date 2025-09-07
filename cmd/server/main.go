@@ -12,6 +12,7 @@ import (
 	"github.com/qasimhafeez/crypto_price_service/internal/config"
 	"github.com/qasimhafeez/crypto_price_service/internal/data"
 	"github.com/qasimhafeez/crypto_price_service/internal/data/providers"
+	pb "github.com/qasimhafeez/crypto_price_service/internal/proto"
 	"github.com/qasimhafeez/crypto_price_service/internal/service"
 	"google.golang.org/grpc"
 )
@@ -40,7 +41,7 @@ func main(){
 
 	// Run Providers
 	updates, err := prov.Run(ctx)
-	if err !+ nil {
+	if err != nil {
 		log.Fatalf("provider failed to start: %v", err)
 	}
 
